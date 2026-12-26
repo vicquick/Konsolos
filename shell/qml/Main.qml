@@ -527,7 +527,7 @@ WaylandCompositor {
         const list = ["home: show the home screen", "quick: open the quick settings",
             "volume:<0-100>: set the volume (now " + (soundVolume.muted ? "muted" : soundVolume.percent) + ")",
             "mute, unmute", "music:toggle, music:next, music:previous",
-            "awake:on, awake:off: keep the screen on and the device from sleeping (now " + (comp.keepAwake ? "on" : "off") + ")",
+            "awake:on, awake:off: no sleep and the screen does not go off, only the screen saver comes (now " + (comp.keepAwake ? "on" : "off") + ")",
             "screen-off", "sleep: sleep now; the power button wakes it", "lock",
             "screen-off-after:<0-60>: minutes without a touch until the screen goes off, 0 = never (now " + DisplaySettings.offMinutes + ")",
             "sleep-after:<0-60>: minutes from then until it sleeps, 0 = never (now " + DisplaySettings.sleepMinutes + ")",
@@ -825,7 +825,7 @@ WaylandCompositor {
         idleTimer.stop()
         // A video and a program that fills the screen are watched without touching anything, and
         // while music plays the screen says what it is. A locked device has been put away.
-        if (comp.screenOff || comp.keepAwake || comp.appKindName === "console" || MediaStatus.videoPlaying
+        if (comp.screenOff || comp.appKindName === "console" || MediaStatus.videoPlaying
                 || (MediaStatus.musicPlaying && !comp.locked)
                 || (!comp.homeVisible && comp.currentFullscreen))
             return
@@ -833,7 +833,8 @@ WaylandCompositor {
             saverTimer.interval = DisplaySettings.saverMinutes * 60000
             saverTimer.start()
         }
-        if (DisplaySettings.offMinutes > 0) {
+        // Awake: the screen saver comes, but the screen does not go off and the device does not sleep.
+        if (DisplaySettings.offMinutes > 0 && !comp.keepAwake) {
             idleTimer.interval = DisplaySettings.offMinutes * 60000
             idleTimer.start()
         }
