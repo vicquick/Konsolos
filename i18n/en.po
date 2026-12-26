@@ -9331,6 +9331,6 @@ msgctxt "QuickSettings|"
 msgid "Uyanık"
 msgstr "Awake"
 
-msgctxt "QuickSettings"
+msgctxt "QuickSettings|"
 msgid "Kafein"
 msgstr "Caffeine"

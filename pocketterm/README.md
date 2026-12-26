@@ -2,7 +2,7 @@
 
 This branch adds to [Konsolos](https://github.com/Zaryob/Konsolos):
 
-- **Sleep** and **Awake** in the quick settings, and sleep some time after the screen went off (Settings → Screen).
+- **Sleep** and **Awake** in the quick settings (Awake goes round: off, awake = no sleep but the screen saver, caffeine = neither), and sleep some time after the screen went off (Settings → Screen).
 - A **mouse cursor**, for keyboards with a mouse mode.
 - Touch and typing in **Firefox**: input times on the monotonic clock, and events for every keyboard and touch device of a program.
 - Outline icons for apps from the store (`icon` and `color` in `~/.config/konsolos/store.json`).
