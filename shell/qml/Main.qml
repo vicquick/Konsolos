@@ -30,7 +30,11 @@ WaylandCompositor {
     // Turning the screen off: the wish (screenOff), the DPMS state and the timing between them.
     property bool screenOff: false
     property bool displayAsleep: false
-    property bool keepAwake: false       // chosen in the quick settings, until the end of the session
+    // Chosen in the quick settings, until the end of the session. "": screen saver, dark screen, sleep.
+    // "awake": only the screen saver. "caffeine": nothing, the picture stays.
+    property string stayAwake: ""
+    readonly property bool keepAwake: comp.stayAwake !== ""
+    onStayAwakeChanged: comp.restartIdle()
     property bool waitingDpmsOff: false
     property int offSwapCount: 0
     property int offRetries: 0
@@ -527,7 +531,7 @@ WaylandCompositor {
         const list = ["home: show the home screen", "quick: open the quick settings",
             "volume:<0-100>: set the volume (now " + (soundVolume.muted ? "muted" : soundVolume.percent) + ")",
             "mute, unmute", "music:toggle, music:next, music:previous",
-            "awake:on, awake:off: no sleep and the screen does not go off, only the screen saver comes (now " + (comp.keepAwake ? "on" : "off") + ")",
+            "awake:off, awake:on, awake:caffeine: off = screen saver, then dark, then sleep; on = no sleep, only the screen saver; caffeine = no sleep and no screen saver, the picture stays (now " + (comp.stayAwake === "caffeine" ? "caffeine" : comp.keepAwake ? "on" : "off") + ")",
             "screen-off", "sleep: sleep now; the power button wakes it", "lock",
             "screen-off-after:<0-60>: minutes without a touch until the screen goes off, 0 = never (now " + DisplaySettings.offMinutes + ")",
             "sleep-after:<0-60>: minutes from then until it sleeps, 0 = never (now " + DisplaySettings.sleepMinutes + ")",
@@ -555,7 +559,7 @@ WaylandCompositor {
             else if (value === "previous") MediaStatus.previous()
             else if (value === "toggle") MediaStatus.togglePause()
             return
-        case "awake": if (value === "on" || value === "off") { comp.keepAwake = value === "on"; comp.restartIdle() } return
+        case "awake": if (["on", "off", "caffeine"].includes(value)) comp.stayAwake = value === "on" ? "awake" : value === "off" ? "" : value; return
         case "screen-off-after": if (number >= 0 && number <= 60) DisplaySettings.offMinutes = number; return
         case "sleep-after": if (number >= 0 && number <= 60) DisplaySettings.sleepMinutes = number; return
         case "bluetooth": if (value === "on" || value === "off") launcher.launch("rfkill " + (value === "on" ? "unblock" : "block") + " bluetooth"); return
@@ -825,7 +829,7 @@ WaylandCompositor {
         idleTimer.stop()
         // A video and a program that fills the screen are watched without touching anything, and
         // while music plays the screen says what it is. A locked device has been put away.
-        if (comp.screenOff || comp.appKindName === "console" || MediaStatus.videoPlaying
+        if (comp.screenOff || comp.stayAwake === "caffeine" || comp.appKindName === "console" || MediaStatus.videoPlaying
                 || (MediaStatus.musicPlaying && !comp.locked)
                 || (!comp.homeVisible && comp.currentFullscreen))
             return
@@ -833,7 +837,6 @@ WaylandCompositor {
             saverTimer.interval = DisplaySettings.saverMinutes * 60000
             saverTimer.start()
         }
-        // Awake: the screen saver comes, but the screen does not go off and the device does not sleep.
         if (DisplaySettings.offMinutes > 0 && !comp.keepAwake) {
             idleTimer.interval = DisplaySettings.offMinutes * 60000
             idleTimer.start()
@@ -1300,8 +1303,8 @@ WaylandCompositor {
                     onMediaRequested: { quick.open = false; comp.openById("media") }
                     onPowerOffRequested: launcher.powerOff()
                     onRebootRequested: launcher.reboot()
-                    awake: comp.keepAwake
-                    onAwakeRequested: { comp.keepAwake = !comp.keepAwake; comp.restartIdle() }
+                    stayAwake: comp.stayAwake
+                    onAwakeRequested: comp.stayAwake = comp.stayAwake === "" ? "awake" : comp.stayAwake === "awake" ? "caffeine" : ""
                     onSleepRequested: { quick.open = false; launcher.sleepNow() }
                     onSettingsRequested: { quick.open = false; comp.openById("settings") }
                 }

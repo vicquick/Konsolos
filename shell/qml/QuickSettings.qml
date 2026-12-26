@@ -21,8 +21,9 @@ FocusScope {
     signal rebootRequested()
     signal sleepRequested()
     signal awakeRequested()
-    // Stays awake: no screen saver, dark screen or sleep until it is switched off again.
-    property bool awake: false
+    // "", "awake" (no sleep, but the screen saver) or "caffeine" (not that either); the button goes round.
+    property string stayAwake: ""
+    readonly property bool caffeine: root.stayAwake === "caffeine"
     signal settingsRequested()
 
     property VolumeControl volume
@@ -431,7 +432,8 @@ FocusScope {
                         required property var modelData
                         readonly property bool here: root.current === modelData.name
                         readonly property bool power: modelData.name === "power"
-                        readonly property bool on: modelData.name === "awake" && root.awake
+                        readonly property bool on: modelData.name === "awake" && root.stayAwake !== ""
+                        readonly property bool cup: modelData.name === "awake" && root.caffeine
                         width: (actions.width - 6 * actions.spacing) / 7
                         height: 60
                         radius: 10
@@ -440,7 +442,7 @@ FocusScope {
                         border.color: button.here ? (button.power ? Theme.danger : Theme.accent) : Theme.border
                         KIcon {
                             anchors { top: parent.top; topMargin: 10; horizontalCenter: parent.horizontalCenter }
-                            name: button.modelData.icon
+                            name: button.cup ? "coffee" : button.modelData.icon
                             size: 18
                             color: button.power ? Theme.danger : button.on ? Theme.bg : button.here ? Theme.accent : Theme.textSoft
                         }
@@ -449,7 +451,7 @@ FocusScope {
                             width: parent.width - 8
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
-                            text: button.modelData.label
+                            text: button.cup ? qsTr("Kafein") : button.modelData.label
                             color: button.power ? Theme.danger : button.on ? Theme.bg : Theme.text
                             font { family: Theme.mono; pixelSize: 11; bold: true }
                         }

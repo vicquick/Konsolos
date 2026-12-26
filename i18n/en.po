@@ -9330,3 +9330,7 @@ msgstr "after the screen went off; the power button wakes it"
 msgctxt "QuickSettings|"
 msgid "Uyanık"
 msgstr "Awake"
+
+msgctxt "QuickSettings"
+msgid "Kafein"
+msgstr "Caffeine"
