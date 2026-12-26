@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import QtQuick.Window
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
@@ -926,6 +927,8 @@ WaylandCompositor {
     WaylandOutput {
         id: output
         sizeFollowsWindow: true
+        // What a maximized window gets: without the status bar.
+        availableGeometry: Qt.rect(0, statusBar.height, win.width, win.height - statusBar.height)
         window: Window {
             id: win
             objectName: "shellWindow"
@@ -935,6 +938,32 @@ WaylandCompositor {
             color: Theme.bg
             title: "konsolos-shell"
             visibility: Qt.application.arguments.indexOf("--window") < 0 ? Window.FullScreen : Window.Windowed
+
+            // The mouse cursor; EGLFS draws none. Goes away with a touch or when it rests.
+            Shape {
+                id: mouseCursor
+                z: 100000
+                width: 14; height: 20
+                visible: false
+                ShapePath {
+                    fillColor: "#ffffff"
+                    strokeColor: "#000000"
+                    strokeWidth: 1.2
+                    PathSvg { path: "M1 1 L1 15 L4.6 11.8 L7 17.4 L9.6 16.3 L7.2 10.8 L12 10.6 Z" }
+                }
+                Timer { id: cursorRest; interval: 8000; onTriggered: mouseCursor.visible = false }
+                Connections {
+                    target: comp.router
+                    ignoreUnknownSignals: true
+                    function onMouseUsed(x, y) {
+                        mouseCursor.x = x - 1
+                        mouseCursor.y = y - 1
+                        mouseCursor.visible = !comp.screenOff
+                        cursorRest.restart()
+                    }
+                    function onTouchUsed() { mouseCursor.visible = false }
+                }
+            }
 
             // All content is hidden while the screen is off, and no frames are requested.
             Item {

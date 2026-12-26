@@ -3,6 +3,8 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPointingDevice>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QWindow>
@@ -206,6 +208,14 @@ bool InputRouter::eventFilter(QObject *watched, QEvent *event)
             m_lastActivityMs = nowMs;
             emit activity();
         }
+    }
+    if (type == QEvent::TouchBegin) {
+        emit touchUsed();
+    } else if ((type == QEvent::MouseMove || type == QEvent::MouseButtonPress) && qobject_cast<QWindow *>(watched)) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        if (mouse->source() == Qt::MouseEventNotSynthesized && mouse->pointingDevice()
+            && mouse->pointingDevice()->type() != QInputDevice::DeviceType::TouchScreen)
+            emit mouseUsed(mouse->scenePosition().x(), mouse->scenePosition().y());
     }
     if (type != QEvent::KeyPress && type != QEvent::KeyRelease)
         return false;

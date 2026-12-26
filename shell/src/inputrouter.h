@@ -42,6 +42,9 @@ public:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 signals:
+    // A mouse moved or was pressed (not a finger); and a finger touched the screen.
+    void mouseUsed(qreal x, qreal y);
+    void touchUsed();
     void appKindChanged();
     void panelOpenChanged();
     void lockedChanged();
