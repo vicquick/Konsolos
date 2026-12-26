@@ -89,7 +89,7 @@ KeyboardLink::~KeyboardLink()
 {
     if (m_save.isActive())
         remember();
-    if (m_canSet)
+    if (m_canSet && !m_raw)
         send("KONSOLOS 0");
     closePort();
 }
@@ -103,6 +103,20 @@ QString KeyboardLink::findPort(const QString &sysTty)
         const QString usb = QDir(dir.filePath(name + QStringLiteral("/device"))).canonicalPath() + QStringLiteral("/../");
         if (readFile(usb + QStringLiteral("idVendor")) == "1209" && readFile(usb + QStringLiteral("idProduct")) == "0001"
             && readFile(usb + QStringLiteral("product")) == "My Custom Pico")
+            return QStringLiteral("/dev/") + name;
+    }
+    return {};
+}
+
+QString KeyboardLink::findRaw(const QString &sysHidraw)
+{
+    const QDir dir(sysHidraw);
+    const QStringList names = dir.entryList({QStringLiteral("hidraw*")}, QDir::Dirs | QDir::System);
+    for (const QString &name : names) {
+        const QString device = dir.filePath(name + QStringLiteral("/device/"));
+        // Usage page 0xFF60 is QMK's raw HID; the keys have interfaces of their own.
+        if (readFile(device + QStringLiteral("uevent")).contains("0000FEED:00007435")
+            && readFile(device + QStringLiteral("report_descriptor")).startsWith("\x06\x60\xff"))
             return QStringLiteral("/dev/") + name;
     }
     return {};
@@ -124,7 +138,10 @@ void KeyboardLink::open()
     if (m_fd >= 0 || QFile::exists(busyFile()))
         return;
     const QString given = qEnvironmentVariable("KONSOLOS_KEYBOARD_PORT");
-    const QString path = given.isEmpty() ? findPort() : given;
+    QString path = given.isEmpty() ? findPort() : given;
+    m_raw = path.isEmpty();
+    if (m_raw)
+        path = findRaw();
     if (!path.isEmpty())
         m_fd = ::open(QFile::encodeName(path).constData(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
     if (m_fd < 0) {
@@ -132,6 +149,13 @@ void KeyboardLink::open()
         return;
     }
     m_search.stop();
+
+    if (m_raw) {
+        m_notifier = new QSocketNotifier(m_fd, QSocketNotifier::Read, this);
+        connect(m_notifier, &QSocketNotifier::activated, this, &KeyboardLink::readPort);
+        sendRaw('V', 0);
+        return;
+    }
 
     // Raw: with echo on, the keyboard would get back everything it prints.
     termios tio{};
@@ -171,6 +195,10 @@ void KeyboardLink::readPort()
         closePort();
         setCanSet(false);
         m_search.start();
+        return;
+    }
+    if (m_raw) {
+        handleReport(QByteArray(data, n));
         return;
     }
     m_buffer.append(data, n);
@@ -248,7 +276,10 @@ void KeyboardLink::setBrightness(int percent)
     if (!m_canSet)
         return;
     const int wanted = qBound(kDarkest, percent, 100);
-    send("BL " + QByteArray::number(wanted));
+    if (m_raw)
+        sendRaw('L', char(wanted));
+    else
+        send("BL " + QByteArray::number(wanted));
     if (m_brightness == wanted)
         return;
     m_brightness = wanted;
@@ -258,8 +289,37 @@ void KeyboardLink::setBrightness(int percent)
 
 void KeyboardLink::setBacklight(bool on)
 {
-    if (m_canSet)
+    if (m_canSet && !m_raw)
         send(on ? "SCREEN 1" : "SCREEN 0");
+}
+
+void KeyboardLink::handleReport(const QByteArray &report)
+{
+    if (report.size() < 7 || !report.startsWith("P35"))
+        return;
+    if (report[3] == 'V' && report[4] >= 3) {
+        // Older versions of the firmware know only bright and dim, and cannot be told.
+        m_brightness = qBound(0, int(report[6]), 100);
+        emit brightnessChanged();
+        setCanSet(true);
+        const int kept = QSettings(configFilePath(), QSettings::IniFormat).value(kKey, -1).toInt();
+        if (kept >= 0)
+            setBrightness(kept);
+    } else if (report[3] == 'L') {
+        m_brightness = qBound(0, int(report[4]), 100);
+        emit brightnessChanged();
+        emit brightnessKeyUsed();
+        m_save.start();
+    }
+}
+
+void KeyboardLink::sendRaw(char command, char argument)
+{
+    // The first byte is the report's number: 0, there is only one.
+    QByteArray report(33, '\0');
+    report.replace(1, 5, QByteArray("P35") + command + argument);
+    if (m_fd >= 0 && ::write(m_fd, report.constData(), size_t(report.size())) < 0)
+        qWarning("keyboard: cannot write: %s", strerror(errno));
 }
 
 void KeyboardLink::remember()

@@ -5581,7 +5581,7 @@ msgstr "Lock"
 #: ../shell/qml/QuickSettings.qml:413
 msgctxt "QuickSettings|"
 msgid "Ekranı kapat"
-msgstr "Turn off screen"
+msgstr "Screen off"
 
 #: ../shell/qml/QuickSettings.qml:414
 msgctxt "QuickSettings|"

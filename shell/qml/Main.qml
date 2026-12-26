@@ -530,12 +530,13 @@ WaylandCompositor {
     function assistantControls() {
         const list = ["home: show the home screen", "quick: open the quick settings",
             "volume:<0-100>: set the volume (now " + (soundVolume.muted ? "muted" : soundVolume.percent) + ")",
+            keyboardLink.canSet ? "brightness:<10-100>: brightness of the screen (now " + keyboardLink.brightness + ")" : "",
             "mute, unmute", "music:toggle, music:next, music:previous",
             "awake:off, awake:on, awake:caffeine: off = screen saver, then dark, then sleep; on = no sleep, only the screen saver; caffeine = no sleep and no screen saver, the picture stays (now " + (comp.stayAwake === "caffeine" ? "caffeine" : comp.keepAwake ? "on" : "off") + ")",
             "screen-off", "sleep: sleep now; the power button wakes it", "lock",
             "screen-off-after:<0-60>: minutes without a touch until the screen goes off, 0 = never (now " + DisplaySettings.offMinutes + ")",
             "sleep-after:<0-60>: minutes from then until it sleeps, 0 = never (now " + DisplaySettings.sleepMinutes + ")",
-            "bluetooth:on, bluetooth:off"]
+            "bluetooth:on, bluetooth:off"].filter((line) => line.length > 0)
         return list.concat(comp.allApps.map((app) => "open:" + app.id + ": open " + app.title))
     }
     function assistantActions(actions) {
@@ -552,6 +553,7 @@ WaylandCompositor {
         case "quick": comp.openFromAssistant("quick"); return
         case "open": if (comp.entryById(value)) comp.openFromAssistant(value); return
         case "volume": if (number >= 0 && number <= 100) { if (soundVolume.muted) soundVolume.toggleMute(); soundVolume.setPercent(number) } return
+        case "brightness": if (number >= 0 && number <= 100) keyboardLink.setBrightness(number); return
         case "mute": if (!soundVolume.muted) soundVolume.toggleMute(); return
         case "unmute": if (soundVolume.muted) soundVolume.toggleMute(); return
         case "music":

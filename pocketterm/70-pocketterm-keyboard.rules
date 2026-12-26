@@ -1,0 +1,3 @@
+# Konsolos, run by the user at the screen, may set the brightness: only the raw HID interface
+# of the QMK firmware, not the ones that the keys come from.
+SUBSYSTEM=="hidraw", ATTRS{bInterfaceNumber}=="01", ATTRS{modalias}=="usb:vFEEDp7435*", TAG+="uaccess"

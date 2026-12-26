@@ -13,6 +13,9 @@ class QSocketNotifier;
 // The keyboard as sold only prints what its Fn keys changed. With Konsolos's addition
 // (system/keyboard/konsolos_link.py) it also takes the brightness from here, and sends
 // the volume keys as real keys for as long as it hears from us.
+//
+// The QMK firmware in pocketterm/qmk speaks raw HID instead: reports of 32 bytes that begin
+// with "P35". It handles its keys and the backlight in the dark (pocketterm-backlightd) itself.
 class KeyboardLink : public QObject
 {
     Q_OBJECT
@@ -37,6 +40,9 @@ public:
     // The keyboard's port, found by what it calls itself; empty when there is none.
     static QString findPort(const QString &sysTty = QStringLiteral("/sys/class/tty"));
 
+    // The raw HID device of the QMK firmware; empty when there is none.
+    static QString findRaw(const QString &sysHidraw = QStringLiteral("/sys/class/hidraw"));
+
 signals:
     void brightnessChanged();
     void canSetChanged();
@@ -53,10 +59,13 @@ private:
     void handleLine(const QByteArray &line);
     void leaveSafeMode();
     void send(const QByteArray &line);
+    void sendRaw(char command, char argument);
+    void handleReport(const QByteArray &report);
     void setCanSet(bool on);
     void remember();
 
     int m_fd = -1;
+    bool m_raw = false;         // m_fd is the raw HID device
     QSocketNotifier *m_notifier = nullptr;
     QByteArray m_buffer;
     QTimer m_search;

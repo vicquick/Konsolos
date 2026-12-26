@@ -4,12 +4,29 @@
 #include "usb_device_state.h"
 #include <string.h>
 
-// Three known-good states measured by manual GPIO probing tonight.
-// PWM was tried for smoother dimming but the hardware only has two
-// real backlight levels (bright/dim); "super dim" adds a third by
-// disabling the backlight entirely via the enable pin instead.
-enum pt35_brightness { PT35_BRIGHT = 0, PT35_DIM = 1, PT35_SUPER_DIM = 2 };
-static uint8_t pt35_brightness = PT35_BRIGHT;
+// Backlight brightness in percent. GP20 is dimmed with PWM at 5 kHz, like the keyboard
+// as sold does it: high = dark. GP21 switches the light as a whole.
+#define PT35_DARKEST 10   // never darker with the keys or from the Pi
+static uint8_t pt35_brightness = 100;
+
+// PWM slice 2, channel A (GP20), written directly: QMK's own backlight driver would want
+// the pin for itself. 125 MHz / 25000 = 5 kHz.
+#define PT35_REG(address) (*(volatile uint32_t *)(address))
+#define PT35_RESETS 0x4000c000
+#define PT35_PWM2 (0x40050000 + 2 * 0x14)
+#define PT35_PWM_STEPS 25000
+
+static void pt35_pwm_init(void) {
+    PT35_REG(PT35_RESETS + 0x3000) = 1u << 14;  // atomic clear: PWM out of reset
+    while (!(PT35_REG(PT35_RESETS + 0x8) & (1u << 14))) {
+    }
+    PT35_REG(PT35_PWM2 + 0x00) = 0;
+    PT35_REG(PT35_PWM2 + 0x04) = 1u << 4;             // divider 1
+    PT35_REG(PT35_PWM2 + 0x0c) = 0;                   // brightest
+    PT35_REG(PT35_PWM2 + 0x10) = PT35_PWM_STEPS - 1;
+    PT35_REG(PT35_PWM2 + 0x00) = 1;                   // run
+    palSetLineMode(PT35_BACKLIGHT_DIM, PAL_MODE_ALTERNATE_PWM);
+}
 
 // Host-requested blanking (screen idle). Kept separate from the user's
 // brightness level so waking restores whatever was set before.
@@ -22,23 +39,20 @@ static bool     pt35_hold = false;
 static bool     pt35_user_off = false;
 
 static void pt35_apply_brightness(void) {
-    if (pt35_blanked || pt35_user_off) {
-        writePin(PT35_BACKLIGHT_EN, 1);
-        return;
-    }
-    switch (pt35_brightness) {
-        case PT35_BRIGHT:
-            writePin(PT35_BACKLIGHT_EN, 0);
-            writePin(PT35_BACKLIGHT_DIM, 0);
-            break;
-        case PT35_DIM:
-            writePin(PT35_BACKLIGHT_EN, 0);
-            writePin(PT35_BACKLIGHT_DIM, 1);
-            break;
-        case PT35_SUPER_DIM:
-            writePin(PT35_BACKLIGHT_EN, 1);
-            break;
-    }
+    PT35_REG(PT35_PWM2 + 0x0c) = PT35_PWM_STEPS / 100 * (100 - pt35_brightness);
+    writePin(PT35_BACKLIGHT_EN, pt35_blanked || pt35_user_off);
+}
+
+static void pt35_set_brightness(int percent) {
+    pt35_brightness = percent < PT35_DARKEST ? PT35_DARKEST : percent > 100 ? 100 : percent;
+    pt35_apply_brightness();
+}
+
+// A key changed it: Konsolos shows and remembers it.
+static void pt35_brightness_key(int change) {
+    pt35_set_brightness(pt35_brightness + change);
+    uint8_t report[32] = {'P', '3', '5', 'L', pt35_brightness};
+    raw_hid_send(report, sizeof report);
 }
 
 // Runs before matrix scanning starts. The screen and keyboard LED
@@ -47,7 +61,7 @@ static void pt35_apply_brightness(void) {
 // probing (screen on + bright + LED on).
 void keyboard_pre_init_kb(void) {
     setPinOutput(PT35_BACKLIGHT_EN);
-    setPinOutput(PT35_BACKLIGHT_DIM);
+    pt35_pwm_init();
     pt35_apply_brightness();
     setPinOutput(PT35_LED);
     writePin(PT35_LED, 1);
@@ -66,7 +80,8 @@ static void pt35_set_blanked(bool blank) {
 // Raw HID from the Pi: 'P' '3' '5' <cmd> <arg>
 //   'B' 1 = backlight off (repeat at least every 20 s), 'B' 0 = back on,
 //   'B' 2 = off for sleep: dark while USB is down, lit 20 s after it returns
-//   'V'   = version query, 'R' 0xA5 = reboot into the UF2 bootloader
+//   'L' 10-100 = brightness in percent; also sent to the Pi when a key changed it
+//   'V'   = version query (version, light off, brightness), 'R' 0xA5 = reboot into the UF2 bootloader
 void raw_hid_receive(uint8_t *data, uint8_t length) {
     if (length < 5 || data[0] != 'P' || data[1] != '3' || data[2] != '5') return;
     switch (data[3]) {
@@ -74,8 +89,11 @@ void raw_hid_receive(uint8_t *data, uint8_t length) {
             pt35_set_blanked(data[4] != 0);
             pt35_hold = (data[4] == 2);
             break;
+        case 'L':
+            pt35_set_brightness(data[4]);
+            break;
         case 'V':
-            data[4] = 2;
+            data[4] = 3;
             data[5] = pt35_blanked;
             data[6] = pt35_brightness;
             raw_hid_send(data, length);
@@ -125,13 +143,11 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
     }
     if (record->event.pressed) {
         if (keycode == PT35_BR_UP) {
-            pt35_brightness = (pt35_brightness == PT35_BRIGHT) ? PT35_BRIGHT : pt35_brightness - 1;
-            pt35_apply_brightness();
+            pt35_brightness_key(10);
             return false;
         }
         if (keycode == PT35_BR_DOWN) {
-            pt35_brightness = (pt35_brightness == PT35_SUPER_DIM) ? PT35_SUPER_DIM : pt35_brightness + 1;
-            pt35_apply_brightness();
+            pt35_brightness_key(-10);
             return false;
         }
     }
