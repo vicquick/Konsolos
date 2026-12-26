@@ -112,6 +112,19 @@ private:
     }
 
 private slots:
+    void assistRequest()
+    {
+        assistant::Context c;
+        c.task = assistant::Task::Assist;
+        c.question = QStringLiteral("why?");
+        c.controls = {QStringLiteral("lock")};
+        c.output = QStringLiteral("bash: foo: command not found");
+        c.exitCode = 127;
+        const QString request = QString::fromUtf8(assistant::buildChatRequest(c));
+        QVERIFY(request.contains(QStringLiteral("command not found")));   // also without the command's text
+        QVERIFY(request.contains(QStringLiteral("exit code 127")));
+        QVERIFY(request.contains(QStringLiteral("actions")));
+    }
     void init()
     {
         m_server = std::make_unique<FakeServer>();

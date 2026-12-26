@@ -280,6 +280,8 @@ FocusScope {
         border.color: root.tone
         border.width: 1
         radius: 10
+        // A tap beside the buttons does not reach the terminal behind the panel, which would take the focus.
+        MouseArea { anchors.fill: parent; onPressed: answerArea.forceActiveFocus() }
         // Square bottom corners: the panel sits on the screen edge.
         Rectangle {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
@@ -312,7 +314,11 @@ FocusScope {
                     TapHandler {
                         enabled: index === 0 && root.large
                         margin: 8
-                        onTapped: root.assistant.backend = root.assistant.backend === "claude" ? "server" : "claude"
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: {
+                            root.assistant.backend = root.assistant.backend === "claude" ? "server" : "claude"
+                            answerArea.forceActiveFocus()
+                        }
                     }
                     anchors.verticalCenter: parent.verticalCenter
                     height: 18

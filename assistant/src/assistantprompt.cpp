@@ -295,9 +295,12 @@ QString assistPrompt(const Context &context)
         parts << QStringLiteral("Commands that help here:\n") + context.commands.join(QLatin1Char('\n'));
     if (!context.cwd.isEmpty())
         parts << QStringLiteral("Folder: ") + context.cwd;
-    if (!context.lastCommand.isEmpty())
+    // Not every shell tells the text of the command; its output is worth as much.
+    if (!context.lastCommand.isEmpty() || !context.output.isEmpty())
         parts << QStringLiteral("Last command (exit code %1): %2\nIts output:\n%3")
-                     .arg(QString::number(context.exitCode), context.lastCommand, trimOutput(context.output));
+                     .arg(QString::number(context.exitCode),
+                          context.lastCommand.isEmpty() ? QStringLiteral("(text not known)") : context.lastCommand,
+                          trimOutput(context.output));
     parts << QStringLiteral("Question: ")
                  + (context.question.trimmed().isEmpty() ? QStringLiteral("Explain the result of the last command.") : context.question);
     parts << QStringLiteral("Language of the interface, for a question that is too short to tell: ") + context.language;
