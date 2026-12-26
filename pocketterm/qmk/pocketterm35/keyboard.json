@@ -1,7 +1,7 @@
 {
     "keyboard_name": "PocketTerm35",
     "manufacturer": "community (reverse-engineered)",
-    "maintainer": "victor",
+    "maintainer": "vicquick",
     "features": {
         "bootmagic": false,
         "extrakey": true,
