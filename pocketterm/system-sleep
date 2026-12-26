@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs before and after every sleep, whoever asked for it.
+case "$1" in
+  pre)  systemctl stop pocketterm-backlight.service; /usr/local/bin/pocketterm-light sleep || true ;;
+  post) /usr/local/bin/pocketterm-light on || true
+        systemctl --no-block restart pocketterm-touch.service
+        systemctl --no-block start pocketterm-backlight.service ;;
+esac

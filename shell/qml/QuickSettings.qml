@@ -19,6 +19,7 @@ FocusScope {
     signal logoutRequested()
     signal powerOffRequested()
     signal rebootRequested()
+    signal sleepRequested()
     signal settingsRequested()
 
     property VolumeControl volume
@@ -32,7 +33,7 @@ FocusScope {
         ["media"],
         ["volume"],
         ["brightness"],
-        ["lock", "screen", "logout", "reboot", "power"]
+        ["lock", "screen", "sleep", "logout", "reboot", "power"]
     ].map(row => row.filter(id => root.usable(id))).filter(row => row.length > 0)
 
     readonly property bool songShown: MediaStatus.hasSong
@@ -101,6 +102,7 @@ FocusScope {
         case "volume": root.volume.toggleMute(); break
         case "lock": root.lockRequested(); break
         case "screen": root.screenOffRequested(); break
+        case "sleep": root.sleepRequested(); break
         case "logout": root.logoutRequested(); break
         case "reboot": root.rebootRequested(); break
         case "power": root.powerOffRequested(); break
@@ -411,6 +413,8 @@ FocusScope {
                         //: Lock the screen
                         { name: "lock", icon: "lock", label: qsTr("Kilitle") },
                         { name: "screen", icon: "eye", label: qsTr("Ekranı kapat") },
+                        //: Put the device to sleep (suspend)
+                        { name: "sleep", icon: "moon", label: qsTr("Uyut") },
                         { name: "logout", icon: "logout", label: qsTr("Oturumu kapat") },
                         { name: "reboot", icon: "refresh", label: qsTr("Yeniden başlat") },
                         //: Shut the device down (power)
@@ -421,7 +425,7 @@ FocusScope {
                         required property var modelData
                         readonly property bool here: root.current === modelData.name
                         readonly property bool power: modelData.name === "power"
-                        width: (actions.width - 4 * actions.spacing) / 5
+                        width: (actions.width - 5 * actions.spacing) / 6
                         height: 60
                         radius: 10
                         color: button.power ? Theme.dangerTint : button.here ? Theme.accentTint : Theme.panel

@@ -29,6 +29,7 @@ DisplaySettings::DisplaySettings(QObject *parent)
     // [ekran] kapanma_dk is its earlier name.
     m_offMinutes = qMax(0.0, settings.value(QStringLiteral("display/off_after_minutes"),
                                             settings.value(QStringLiteral("ekran/kapanma_dk"), 0)).toDouble());
+    m_sleepMinutes = qMax(0.0, settings.value(QStringLiteral("display/sleep_after_minutes"), 0).toDouble());
     m_lock = settings.value(QStringLiteral("display/lock"), false).toBool();
 }
 
@@ -73,6 +74,14 @@ void DisplaySettings::setOffMinutes(double minutes)
         return;
     m_offMinutes = minutes;
     write("off_after_minutes", minutes);
+}
+
+void DisplaySettings::setSleepMinutes(double minutes)
+{
+    if (minutes < 0 || qFuzzyCompare(m_sleepMinutes + 1, minutes + 1))
+        return;
+    m_sleepMinutes = minutes;
+    write("sleep_after_minutes", minutes);
 }
 
 void DisplaySettings::setLock(bool lock)

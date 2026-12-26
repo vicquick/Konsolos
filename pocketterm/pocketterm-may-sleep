@@ -1,0 +1,8 @@
+#!/bin/sh
+# Exit 0 when nothing is at work and the idle device may go to sleep.
+pgrep -f '^sshd-session: [^ ]+@' >/dev/null && exit 1
+pgrep -x 'apt|apt-get|dpkg|cmake|ninja|make|rsync|git|scp' >/dev/null && exit 1
+ticks() { for p in $(pgrep -f '(^|/)(claude|codex|opencode)( |$)'); do awk '{print $14+$15+$16+$17}' /proc/$p/stat 2>/dev/null; done | awk '{s+=$1} END{print s+0}'; }
+a=$(ticks); [ "$a" = 0 ] && exit 0
+sleep 10; b=$(ticks)
+[ $((b - a)) -lt 20 ]

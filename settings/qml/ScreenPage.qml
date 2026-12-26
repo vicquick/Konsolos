@@ -33,6 +33,9 @@ SettingList {
                 "value": page.minutes(DisplaySettings.saverMinutes) } : null,
         { "id": "off", "title": qsTr("Ekran kapansın"), "hint": qsTr("video, müzik ve oyun sırasında kapanmaz"),
           "value": page.minutes(DisplaySettings.offMinutes) },
+        DisplaySettings.offMinutes > 0
+            ? { "id": "sleep", "title": qsTr("Sonra uyku moduna geç"), "hint": qsTr("ekran kapandıktan sonra; güç düğmesi uyandırır"),
+                "value": page.minutes(DisplaySettings.sleepMinutes) } : null,
         { "id": "lock", "title": qsTr("Dönünce parola iste"), "hint": qsTr("koruyucudan ya da kapanan ekrandan sonra"),
           "on": DisplaySettings.lock },
         DisplaySettings.saver !== ""
@@ -49,6 +52,7 @@ SettingList {
         }
         case "saverTime": DisplaySettings.saverMinutes = page.step(page.saverTimes, DisplaySettings.saverMinutes, direction); break
         case "off": DisplaySettings.offMinutes = page.step(page.offTimes, DisplaySettings.offMinutes, direction); break
+        case "sleep": DisplaySettings.sleepMinutes = page.step(page.offTimes, DisplaySettings.sleepMinutes, direction); break
         }
     }
     onActivated: (id) => {

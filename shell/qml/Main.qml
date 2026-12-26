@@ -858,6 +858,17 @@ WaylandCompositor {
             comp.showScreenOff()
         }
     }
+    // Sleep, once the screen has been dark for a while. Asks again while something is at work.
+    Timer {
+        interval: Math.max(1, DisplaySettings.sleepMinutes) * 60000
+        repeat: true
+        running: DisplaySettings.sleepMinutes > 0 && comp.displayAsleep && !MediaStatus.musicPlaying
+        onTriggered: launcher.sleepIfIdle()
+    }
+    Connections {
+        target: launcher
+        function onWokeUp() { comp.hideScreenOff(); comp.restartIdle() }
+    }
     Timer {
         id: saverTimer
         onTriggered: {
@@ -1183,6 +1194,7 @@ WaylandCompositor {
                     onMediaRequested: { quick.open = false; comp.openById("media") }
                     onPowerOffRequested: launcher.powerOff()
                     onRebootRequested: launcher.reboot()
+                    onSleepRequested: { quick.open = false; launcher.sleepNow() }
                     onSettingsRequested: { quick.open = false; comp.openById("settings") }
                 }
 

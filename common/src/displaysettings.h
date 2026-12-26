@@ -18,6 +18,8 @@ class DisplaySettings : public QObject
     Q_PROPERTY(double saverMinutes READ saverMinutes WRITE setSaverMinutes NOTIFY changed)
     // The screen goes off after this; 0 = never.
     Q_PROPERTY(double offMinutes READ offMinutes WRITE setOffMinutes NOTIFY changed)
+    // The device goes to sleep this long after the screen went off; 0 = never.
+    Q_PROPERTY(double sleepMinutes READ sleepMinutes WRITE setSleepMinutes NOTIFY changed)
     // Ask for the password after either of them.
     Q_PROPERTY(bool lock READ lock WRITE setLock NOTIFY changed)
 
@@ -35,6 +37,8 @@ public:
     void setSaverMinutes(double minutes);
     double offMinutes() const { return m_offMinutes; }
     void setOffMinutes(double minutes);
+    double sleepMinutes() const { return m_sleepMinutes; }
+    void setSleepMinutes(double minutes);
     bool lock() const { return m_lock; }
     void setLock(bool lock);
 
@@ -55,6 +59,7 @@ private:
     QString m_saver;
     double m_saverMinutes = 5;
     double m_offMinutes = 0;
+    double m_sleepMinutes = 0;
     bool m_lock = false;
     int m_brightness = -1;
 };

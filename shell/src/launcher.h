@@ -48,13 +48,22 @@ public:
     Q_INVOKABLE void reloadApps();
     Q_INVOKABLE void powerOff();
     Q_INVOKABLE void reboot();
+    // Suspend to RAM; the power button wakes the device.
+    Q_INVOKABLE void sleepNow();
+    // The same after a long idle time, unless pocketterm-may-sleep finds something at work.
+    Q_INVOKABLE void sleepIfIdle();
 
 signals:
     void socketNameChanged();
     void appsChanged();
+    // The device is awake again after a sleep.
+    void wokeUp();
     void launchFailed(const QString &title, const QString &reason);
     // Emitted when a process ends. crashed: a crash, or an exit code of 128 or above.
     void appExited(qint64 pid, int exitCode, bool crashed);
+
+private slots:
+    void onPrepareForSleep(bool start) { if (!start) emit wokeUp(); }
 
 private:
     QString m_socketName;

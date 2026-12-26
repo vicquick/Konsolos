@@ -1,0 +1,13 @@
+[Unit]
+Description=PocketTerm35 GT911 touch polling bridge
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStartPre=-/bin/sh -c 'echo 1-005d > /sys/bus/i2c/drivers/Goodix-TS/unbind'
+ExecStart=/usr/bin/python3 /usr/local/bin/pocketterm-touchd.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

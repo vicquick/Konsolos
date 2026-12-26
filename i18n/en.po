@@ -9314,3 +9314,15 @@ msgstr "full"
 msgctxt "konsolossysmon::SystemStats|"
 msgid "şarj yok"
 msgstr "not charging"
+
+msgctxt "QuickSettings|"
+msgid "Uyut"
+msgstr "Sleep"
+
+msgctxt "ScreenPage|"
+msgid "Sonra uyku moduna geç"
+msgstr "Then go to sleep"
+
+msgctxt "ScreenPage|"
+msgid "ekran kapandıktan sonra; güç düğmesi uyandırır"
+msgstr "after the screen went off; the power button wakes it"

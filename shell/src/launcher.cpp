@@ -1,5 +1,6 @@
 #include "launcher.h"
 
+#include <QDBusConnection>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -15,6 +16,9 @@ Launcher::Launcher(QObject *parent)
     : QObject(parent)
 {
     reloadApps();
+    QDBusConnection::systemBus().connect(QStringLiteral("org.freedesktop.login1"),
+        QStringLiteral("/org/freedesktop/login1"), QStringLiteral("org.freedesktop.login1.Manager"),
+        QStringLiteral("PrepareForSleep"), this, SLOT(onPrepareForSleep(bool)));
 }
 
 // Every program runs in a session of its own (setsid), so its processes are found also when
@@ -179,4 +183,15 @@ void Launcher::powerOff()
 void Launcher::reboot()
 {
     QProcess::startDetached(QStringLiteral("systemctl"), {QStringLiteral("reboot")});
+}
+
+void Launcher::sleepNow()
+{
+    QProcess::startDetached(QStringLiteral("systemctl"), {QStringLiteral("suspend")});
+}
+
+void Launcher::sleepIfIdle()
+{
+    QProcess::startDetached(QStringLiteral("sh"), {QStringLiteral("-c"),
+        QStringLiteral("! command -v pocketterm-may-sleep >/dev/null || pocketterm-may-sleep && exec systemctl suspend")});
 }
