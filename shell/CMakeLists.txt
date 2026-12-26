@@ -47,6 +47,7 @@ qt_add_qml_module(konsolos-shell
         src/pamauth.h src/pamauth.cpp
         src/inputrouter.h src/inputrouter.cpp
         src/waylandclock.h src/waylandclock.cpp
+        src/inputmirror.h src/inputmirror.cpp
         src/keyboardlink.h src/keyboardlink.cpp
         src/apphost.h src/apphost.cpp
         src/homelayout.h src/homelayout.cpp
@@ -63,7 +64,7 @@ qt_add_resources(konsolos-shell "konsolosdata"
 
 target_include_directories(konsolos-shell PRIVATE src)
 target_link_libraries(konsolos-shell PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Network Qt6::WaylandCompositor Qt6::WaylandCompositorPrivate Qt6::DBus
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Network Qt6::WaylandCompositor Qt6::WaylandCompositorPrivate Qt6::DBus wayland-server
     konsoloscommon konsoloscommonplugin
     konsolosassistant konsolosassistantplugin
 )

@@ -1,3 +1,4 @@
+#include "inputmirror.h"
 #include "waylandclock.h"
 #include <QDir>
 #include <QFile>
@@ -134,8 +135,10 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
                      &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("Konsolos.Shell", "Main");
-    if (!engine.rootObjects().isEmpty())
+    if (!engine.rootObjects().isEmpty()) {
         useMonotonicEventTimes(engine.rootObjects().constFirst());
+        mirrorInputEvents(engine.rootObjects().constFirst());
+    }
 
     // Start listening once the Connections objects in QML exist.
     logind.start();

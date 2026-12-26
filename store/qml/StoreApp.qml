@@ -55,7 +55,8 @@ FocusScope {
     // For the Apps screen: what was installed from here, in the shape of an apps.json entry.
     readonly property var storeTiles: remembered.tiles.map((tile) => ({
         "id": "store:" + tile.package, "title": tile.name, "subtitle": tile.summary || "",
-        "icon": "store", "iconPath": tile.iconPath || "", "color": Theme.appColor("store"),
+        "icon": tile.icon || "store", "iconPath": tile.icon ? "" : tile.iconPath || "",
+        "color": tile.color || Theme.appColor("store"),
         "command": tile.command, "terminal": tile.terminal === true,
         "community": true, "storePackage": tile.package
     }))
