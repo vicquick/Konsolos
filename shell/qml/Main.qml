@@ -1079,6 +1079,13 @@ WaylandCompositor {
                             shellSurface: xdgSurface
                             autoCreatePopupItems: true
                             visible: !comp.locked && !comp.homeVisible && comp.currentWindow === index
+                            onVisibleChanged: { launcher.setDrawing(surfaceItem, visible); if (!visible) stillHidden.restart() }
+                            // Surfaces that came while it was being hidden.
+                            Timer {
+                                id: stillHidden
+                                interval: 1500
+                                onTriggered: if (!surfaceItem.visible) launcher.setDrawing(surfaceItem, false)
+                            }
                             onSurfaceDestroyed: {
                                 // This delegate goes away with its row; copy to local variables first.
                                 const c = comp

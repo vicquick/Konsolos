@@ -58,6 +58,9 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.app.length > 0
             text: root.app
+            // Ends before the clock.
+            width: Math.min(implicitWidth, clock.x - homeText.width - 46)
+            elide: Text.ElideRight
             color: root.appColor
             font { family: Theme.mono; pixelSize: 12; bold: true }
         }

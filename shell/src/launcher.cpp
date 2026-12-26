@@ -6,6 +6,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QWaylandQuickItem>
+#include <QWaylandView>
+#include <QtWaylandCompositor/private/qwaylandview_p.h>
 #include <QStandardPaths>
 
 #include <csignal>
@@ -194,4 +197,17 @@ void Launcher::sleepIfIdle()
 {
     QProcess::startDetached(QStringLiteral("sh"), {QStringLiteral("-c"),
         QStringLiteral("! command -v pocketterm-may-sleep >/dev/null || pocketterm-may-sleep && exec systemctl suspend")});
+}
+
+void Launcher::setDrawing(QQuickItem *window, bool on)
+{
+    if (!window)
+        return;
+    if (auto *item = qobject_cast<QWaylandQuickItem *>(window)) {
+        if (QWaylandView *view = item->view())
+            QWaylandViewPrivate::get(view)->independentFrameCallback = !on;
+    }
+    // A browser draws its page in a surface of its own, inside the one of the window.
+    for (QQuickItem *child : window->childItems())
+        setDrawing(child, on);
 }

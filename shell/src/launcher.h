@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QQuickItem>
 #include <QSet>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -50,6 +51,9 @@ public:
     Q_INVOKABLE void reboot();
     // Suspend to RAM; the power button wakes the device.
     Q_INVOKABLE void sleepNow();
+    // Whether a program is told to draw its next picture. Without this a hidden browser with
+    // something that moves on its page draws on, behind the home screen and with the screen off.
+    Q_INVOKABLE static void setDrawing(QQuickItem *window, bool on);
     // The same after a long idle time, unless pocketterm-may-sleep finds something at work.
     Q_INVOKABLE void sleepIfIdle();
 
