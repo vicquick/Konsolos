@@ -4,6 +4,7 @@
 #include "intent.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QStandardPaths>
@@ -13,6 +14,18 @@
 namespace {
 
 const char kUnit[] = "konsolos-assistant.service";
+const char kBridgeUnit[] = "konsolos-ai.service";
+
+QString dataDir();
+
+QString readBackend()
+{
+    QFile file(dataDir() + QStringLiteral("/backend"));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const QString name = QString::fromLatin1(file.readAll()).trimmed();
+    return name == QLatin1String("claude") || name == QLatin1String("server") ? name : QString();
+}
 
 class SystemdUnitControl : public AssistantUnitControl
 {
@@ -26,7 +39,7 @@ private:
         // --no-block: the shell's UI thread never waits for systemd.
         QProcess::startDetached(QStringLiteral("systemctl"),
                                 {QStringLiteral("--user"), QStringLiteral("--no-block"), verb,
-                                 QString::fromLatin1(kUnit)});
+                                 QString::fromLatin1(readBackend().isEmpty() ? kUnit : kBridgeUnit)});
     }
 };
 
@@ -120,8 +133,14 @@ bool Assistant::isDangerous(const QString &command)
 
 void Assistant::refreshInstalled()
 {
+    const QString backend = m_hasOverride ? QString() : readBackend();
+    if (backend != m_backend) {
+        m_backend = backend;
+        emit installedChanged();
+    }
     const bool now = m_hasOverride ? m_installedOverride
-                                   : QFileInfo(serverPath()).isExecutable() && QFileInfo::exists(modelPath());
+                                   : !m_backend.isEmpty() ||
+                                         QFileInfo(serverPath()).isExecutable() && QFileInfo::exists(modelPath());
     if (now != m_installed) {
         m_installed = now;
         emit installedChanged();
@@ -131,6 +150,23 @@ void Assistant::refreshInstalled()
     else if (m_state == Unavailable)
         setState(Sleeping);
     updateBlock();
+}
+
+void Assistant::setBackend(const QString &backend)
+{
+    if (backend == m_backend)
+        return;
+    sleep();
+    QDir().mkpath(dataDir());
+    const QString path = dataDir() + QStringLiteral("/backend");
+    if (backend.isEmpty()) {
+        QFile::remove(path);
+    } else {
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(backend.toLatin1());
+    }
+    refreshInstalled();
 }
 
 void Assistant::setState(State s, const QString &reason)
@@ -153,7 +189,9 @@ void Assistant::setError(const QString &message)
 void Assistant::updateBlock()
 {
     QString reason;
-    if (m_gameMode)
+    if (!m_backend.isEmpty()) {
+        // It thinks somewhere else; nothing here gets hot or loses memory.
+    } else if (m_gameMode)
         reason = QStringLiteral("game");
     else if (m_videoMode)
         reason = QStringLiteral("video");
@@ -268,6 +306,7 @@ void Assistant::complete(assistant::Answer *answer, const assistant::Context &co
             ? tr("Buna uygun bir arama sözü bulamadım. Başka sözlerle yazın.")
             : tr("Paketlerin açıklamaları İngilizcedir. Şu sözle arayın:");
         return;
+    case assistant::Task::Assist:
     case assistant::Task::Guide:
         return;
     case assistant::Task::Explain:
@@ -365,12 +404,22 @@ void Assistant::ask(const QVariantMap &context)
         c.app = context.value(QStringLiteral("app")).toString();
         c.lines = context.value(QStringLiteral("lines")).toStringList();
     }
-    if (answerFromWords(c, choices))
+    const bool assist = task == QLatin1String("assist") && !m_backend.isEmpty();
+    if (assist) {
+        c.task = assistant::Task::Assist;
+        c.app = context.value(QStringLiteral("app")).toString();
+        c.lines = context.value(QStringLiteral("lines")).toStringList();
+        c.controls = context.value(QStringLiteral("controls")).toStringList();
+    }
+    if (!assist && answerFromWords(c, choices))
         return;
-    c.language = assistant::languageOf(c.question, c.language);
+    if (!assist)
+        c.language = assistant::languageOf(c.question, c.language);
     // Not about the screen: something to do on the computer, or anything else.
     const assistant::Task other = assistant::aboutDevice(c.question) ? assistant::Task::HowTo : assistant::Task::Free;
-    if (c.task != assistant::Task::Search && assistant::asksMeaning(c.question))
+    if (assist) {
+        // Goes as it is.
+    } else if (c.task != assistant::Task::Search && assistant::asksMeaning(c.question))
         c.task = assistant::Task::Explain;
     else if (c.task == assistant::Task::Diagnose && c.screen.isEmpty() && assistant::asksHow(c.question, c.exitCode))
         c.task = other;
@@ -423,6 +472,11 @@ void Assistant::ask(const QVariantMap &context)
 
 void Assistant::setAnswerAction(assistant::Task task)
 {
+    if (task == assistant::Task::Assist) {
+        // An address is opened, anything else is for the terminal.
+        m_answerAction = m_answer.command.startsWith(QLatin1String("https://")) ? QStringLiteral("open") : QStringLiteral("type");
+        return;
+    }
     m_answerAction = task == assistant::Task::Choose ? QStringLiteral("open")
         : task == assistant::Task::Search ? QStringLiteral("search") : QStringLiteral("type");
 }
@@ -484,7 +538,7 @@ void Assistant::sendPending()
     if (!m_hasPending || !m_unitRunning)
         return;
     // Hot CPU: wait a little instead of pushing it into throttling.
-    if (m_cpuTemp >= kHotCelsius) {
+    if (m_cpuTemp >= kHotCelsius && m_backend.isEmpty()) {
         if (m_askClock.elapsed() > kHotWaitMs) {
             m_hasPending = false;
             setError(tr("İşlemci çok sıcak; Kâtip bekledi, yanıt vermedi"));
@@ -523,6 +577,7 @@ void Assistant::onHttpFinished(int status, const QByteArray &body)
             return;
         }
         complete(&a, m_pending, m_choices);
+        m_answer = a;
         setAnswerAction(m_pending.task);
         finishAnswer(a);
         return;
@@ -571,4 +626,6 @@ void Assistant::finishAnswer(const assistant::Answer &a)
     emit answerChanged();
     setState(Ready);
     m_idle.start();
+    if (!a.actions.isEmpty())
+        emit actionsRequested(a.actions);
 }

@@ -1,0 +1,9 @@
+# Katip with Claude or an own server. Started on the first question by the shell and stopped
+# after 5 idle minutes, like the local model.
+[Unit]
+Description=Konsolos assistant bridge (Claude or an own server)
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/konsolos-ai
+Restart=no

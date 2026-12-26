@@ -35,6 +35,10 @@ FocusScope {
     property bool asked: false           // the answer of the model is shown, not the finding
     property int suggestion: 0           // which of the commands of the screen
     property string modelLabel: "Qwen3 1.7B"
+    property var controls: []            // for a large model: what the shell can do
+    readonly property bool large: root.assistant.backend.length > 0
+    readonly property string brain: root.assistant.backend === "claude" ? "Claude"
+        : root.large ? "Qwen4" : qsTr("yerel · %1").arg(root.modelLabel)
 
     readonly property var suggestions: root.aboutScreen ? facts.commands : []
     readonly property var picked: root.suggestions.length > 0
@@ -134,6 +138,10 @@ FocusScope {
                 return
             }
             root.asked = true
+            if (root.large && root.topicAction !== "search") {
+                root.askLarge(text)
+                return
+            }
             if (root.topicAction !== "type") {
                 root.assistant.ask({
                     task: root.topicAction === "open" ? "choose" : "search",
@@ -158,6 +166,10 @@ FocusScope {
             })
             return
         }
+        if (root.large) {
+            root.askLarge(text)
+            return
+        }
         const s = root.session
         root.assistant.ask({
             question: text,
@@ -166,6 +178,26 @@ FocusScope {
             output: s ? s.lastOutput(40) : "",
             cwd: s ? s.displayCwd : "",
             // The locale installTranslations() chose for the interface.
+            language: Qt.locale().name
+        })
+    }
+
+    function askLarge(text) {
+        const s = root.aboutScreen ? null : root.session
+        root.assistant.ask({
+            task: "assist",
+            question: text,
+            controls: root.controls,
+            screen: root.aboutScreen ? (root.topic.screen || root.topic.title || "") : "Terminal",
+            app: root.aboutScreen ? (root.topic.title || "") : "",
+            lines: root.aboutScreen ? facts.lines : [],
+            finding: root.looks ? facts.finding : "",
+            facts: root.looks ? facts.facts : "",
+            commands: root.looks ? facts.commands.map((c) => c.command) : [],
+            lastCommand: s ? s.lastCommand : "",
+            exitCode: s ? s.lastExitCode : 0,
+            output: s ? s.lastOutput(40) : "",
+            cwd: s ? s.displayCwd : "",
             language: Qt.locale().name
         })
     }
@@ -272,9 +304,16 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
             }
             Repeater {
-                model: [qsTr("yerel · %1").arg(root.modelLabel), root.stateText]
+                model: [root.large ? root.brain + " ⇄" : root.brain, root.stateText]
                 delegate: Rectangle {
                     required property string modelData
+                    required property int index
+                    // The name of the model changes to the other one.
+                    TapHandler {
+                        enabled: index === 0 && root.large
+                        margin: 8
+                        onTapped: root.assistant.backend = root.assistant.backend === "claude" ? "server" : "claude"
+                    }
                     anchors.verticalCenter: parent.verticalCenter
                     height: 18
                     width: chipText.implicitWidth + 12

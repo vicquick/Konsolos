@@ -165,7 +165,11 @@ WaylandCompositor {
     }
     Component {
         id: assistantPanelComponent
-        AssistantPanel { assistant: assistantService }
+        AssistantPanel {
+            assistant: assistantService
+            controls: comp.assistantControls()
+            onOpenRequested: (id) => comp.openFromAssistant(id)
+        }
     }
 
     // Battery and temperature warnings; each fires once until the value recovers.
@@ -518,8 +522,73 @@ WaylandCompositor {
         }
         return null
     }
+    // What a large model may do by itself: nothing that loses work or costs anything.
+    function assistantControls() {
+        const list = ["home: show the home screen", "quick: open the quick settings",
+            "volume:<0-100>: set the volume (now " + (soundVolume.muted ? "muted" : soundVolume.percent) + ")",
+            "mute, unmute", "music:toggle, music:next, music:previous",
+            "awake:on, awake:off: keep the screen on and the device from sleeping (now " + (comp.keepAwake ? "on" : "off") + ")",
+            "screen-off", "sleep: sleep now; the power button wakes it", "lock",
+            "screen-off-after:<0-60>: minutes without a touch until the screen goes off, 0 = never (now " + DisplaySettings.offMinutes + ")",
+            "sleep-after:<0-60>: minutes from then until it sleeps, 0 = never (now " + DisplaySettings.sleepMinutes + ")",
+            "bluetooth:on, bluetooth:off"]
+        return list.concat(comp.allApps.map((app) => "open:" + app.id + ": open " + app.title))
+    }
+    function assistantActions(actions) {
+        // Sleep and the like come last, after the answer could be read.
+        for (const action of actions) comp.assistantAction(action)
+    }
+    function assistantAction(action) {
+        const at = action.indexOf(":")
+        const name = at < 0 ? action : action.slice(0, at)
+        const value = at < 0 ? "" : action.slice(at + 1).trim()
+        const number = /^\d{1,3}$/.test(value) ? parseInt(value) : -1
+        switch (name) {
+        case "home": comp.closeAssistant(); comp.showHome(); return
+        case "quick": comp.openFromAssistant("quick"); return
+        case "open": if (comp.entryById(value)) comp.openFromAssistant(value); return
+        case "volume": if (number >= 0 && number <= 100) { if (soundVolume.muted) soundVolume.toggleMute(); soundVolume.setPercent(number) } return
+        case "mute": if (!soundVolume.muted) soundVolume.toggleMute(); return
+        case "unmute": if (soundVolume.muted) soundVolume.toggleMute(); return
+        case "music":
+            if (value === "next") MediaStatus.next()
+            else if (value === "previous") MediaStatus.previous()
+            else if (value === "toggle") MediaStatus.togglePause()
+            return
+        case "awake": if (value === "on" || value === "off") { comp.keepAwake = value === "on"; comp.restartIdle() } return
+        case "screen-off-after": if (number >= 0 && number <= 60) DisplaySettings.offMinutes = number; return
+        case "sleep-after": if (number >= 0 && number <= 60) DisplaySettings.sleepMinutes = number; return
+        case "bluetooth": if (value === "on" || value === "off") launcher.launch("rfkill " + (value === "on" ? "unblock" : "block") + " bluetooth"); return
+        case "screen-off": case "sleep": case "lock":
+            laterAction.what = name
+            laterAction.restart()
+            return
+        }
+        console.warn("assistant: unknown action", action)
+    }
+    Timer {
+        id: laterAction
+        property string what: ""
+        interval: 2500
+        onTriggered: {
+            comp.closeAssistant()
+            if (what === "sleep") launcher.sleepNow()
+            else if (what === "lock") comp.lockScreen()
+            else comp.showScreenOff()
+        }
+    }
+    Connections {
+        target: assistantService
+        function onActionsRequested(actions) { comp.assistantActions(actions) }
+    }
+    function openWeb(address) {
+        // Goes through a shell: only what an address is made of.
+        if (/^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[A-Za-z0-9._~:\/?#@!&*+,;=%-]*)?$/.test(address))
+            launcher.launch("firefox-esr '" + address + "'", "Firefox")
+    }
     function openFromAssistant(id) {
         comp.closeAssistant()
+        if (id.startsWith("https://")) { comp.openWeb(id); return }
         if (id === "quick") quick.open = true
         else comp.openById(id)
     }
@@ -1191,7 +1260,6 @@ WaylandCompositor {
                         item.topic = comp.assistantTopic()
                         item.closeRequested.connect(comp.closeAssistant)
                         item.insertRequested.connect(comp.typeInTerminal)
-                        item.openRequested.connect(comp.openFromAssistant)
                         item.searchRequested.connect(comp.searchInStore)
                         item.open()
                     }

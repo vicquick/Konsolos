@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""konsolos-ai: the brain of Katip when it is not the local model.
+
+Speaks the small part of llama-server's API that the shell uses, on the same Unix socket, and
+passes a question to Claude (the claude program, with its own sign-in) or to an OpenAI-compatible
+server. ~/.local/share/konsolos/assistant/backend says which: "claude" or "server".
+~/.config/konsolos/ai.json may set: claude_model, server_url, server_model.
+Nothing is asked until the user asks; the AI gets no tools and changes nothing itself."""
+import json, os, re, shutil, socketserver, subprocess, sys, time, urllib.request
+from http.server import BaseHTTPRequestHandler
+
+HOME = os.path.expanduser("~")
+SOCKET = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "konsolos/assistant.sock")
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def config():
+    try:
+        return json.loads(read(f"{HOME}/.config/konsolos/ai.json", "{}"))
+    except ValueError:
+        return {}
+
+
+def device():
+    """What a question about the device mostly needs; cheap to read."""
+    mem = dict(re.findall(r"^(\w+):\s+(\d+)", read("/proc/meminfo"), re.M))
+    disk = shutil.disk_usage("/")
+    up = int(float(read("/proc/uptime", "0").split()[0]))
+    temp = read("/sys/class/thermal/thermal_zone0/temp", "0")
+    failed = subprocess.run(["systemctl", "--failed", "--no-legend", "--plain"], capture_output=True, text=True, timeout=3).stdout
+    top = subprocess.run(["ps", "-eo", "pcpu,rss,comm", "--sort=-rss"], capture_output=True, text=True, timeout=3).stdout.splitlines()[1:6]
+    return "\n".join([
+        time.strftime("Time: %A %Y-%m-%d %H:%M"),
+        f"Up {up // 3600} h {up % 3600 // 60} min, processor {int(temp) // 1000} C, load {read('/proc/loadavg')[:14]}",
+        f"Memory free {int(mem.get('MemAvailable', 0)) // 1024} of {int(mem.get('MemTotal', 0)) // 1024} MB, disk free {disk.free // 10**9} of {disk.total // 10**9} GB",
+        "Battery level: cannot be read on this device, it only has lights on the case",
+        "Largest programs (cpu %, memory KB): " + "; ".join(" ".join(t.split()) for t in top),
+        "Failed services: " + ("; ".join(l.split()[0] for l in failed.splitlines()) or "none"),
+    ])
+
+
+def claude(system, user, schema, cfg):
+    exe = f"{HOME}/.local/bin/claude"
+    if not os.path.exists(exe):
+        exe = shutil.which("claude") or exe
+    run = subprocess.run(
+        [exe, "-p", "--model", cfg.get("claude_model", "sonnet"), "--tools", "", "--setting-sources", "",
+         "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
+         "--system-prompt", system, "--output-format", "json", "--json-schema", json.dumps(schema)],
+        input=user, capture_output=True, text=True, timeout=60, cwd="/tmp",
+        env={**os.environ, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"})
+    try:
+        out = json.loads(run.stdout)
+    except ValueError:
+        raise RuntimeError((run.stderr or run.stdout or "claude gave no answer").strip()[-150:])
+    if out.get("is_error") or not isinstance(out.get("structured_output"), dict):
+        raise RuntimeError(str(out.get("result") or "claude gave no answer")[:150])
+    return out["structured_output"]
+
+
+def server(system, user, schema, cfg):
+    if not cfg.get("server_url"):
+        raise RuntimeError("no server_url in ~/.config/konsolos/ai.json")
+    body = {"model": cfg.get("server_model", "default"), "temperature": 0, "max_tokens": 700,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "chat_template_kwargs": {"enable_thinking": False},
+            "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}}
+    request = urllib.request.Request(cfg["server_url"].rstrip("/") + "/chat/completions",
+                                     json.dumps(body).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=90) as r:
+        text = json.load(r)["choices"][0]["message"]["content"]
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    return json.loads(text[text.index("{"):text.rindex("}") + 1])
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, status, data):
+        raw = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        self.reply(200, {"status": "ok"})
+
+    def do_POST(self):
+        try:
+            q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            system, user = q["messages"][0]["content"], q["messages"][1]["content"]
+            schema = q["response_format"]["json_schema"]["schema"]
+            if "actions" in schema["properties"]:
+                user = "Device:\n" + device() + "\n\n" + user
+            which = read(f"{HOME}/.local/share/konsolos/assistant/backend", "claude")
+            answer = (server if which == "server" else claude)(system, user, schema, config())
+            self.reply(200, {"choices": [{"message": {"content": json.dumps(answer)}}]})
+        except BrokenPipeError:
+            pass
+        except Exception as e:  # the panel shows it
+            self.reply(500, {"error": {"message": str(e)[:200] or type(e).__name__}})
+
+    def address_string(self):
+        return "shell"
+
+    def log_message(self, *args):
+        pass
+
+
+class Server(socketserver.ThreadingUnixStreamServer):
+    daemon_threads = True
+
+
+if __name__ == "__main__":
+    os.makedirs(os.path.dirname(SOCKET), mode=0o700, exist_ok=True)
+    if os.path.exists(SOCKET):
+        os.unlink(SOCKET)
+    os.umask(0o077)
+    Server(SOCKET, Handler).serve_forever()

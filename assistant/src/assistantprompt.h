@@ -19,6 +19,7 @@ enum class Task {
     Free,        // general knowledge or talk, asked without anything about the screen
     HowTo,       // how something is done on the computer: explanation and command
     Explain,     // what a word means: explanation only, nothing about the device
+    Assist,      // a large model, for anything: explanation, command and actions of the shell
     Guide,       // about an app: the basis is the line of its guide with the answer
 };
 
@@ -44,6 +45,7 @@ struct Context {
     QList<Choice> choices; // Choose
     QString app;           // Guide: the name of the app
     QStringList lines;     // Guide: what is known about it
+    QStringList controls;  // Assist: the actions there are, "name: what it does"
 };
 
 struct Answer {
@@ -51,6 +53,7 @@ struct Answer {
     QString explanation;
     QString command;
     QString basis;
+    QStringList actions;   // Assist: what the shell is to do
     QString error;         // set when ok is false
 };
 

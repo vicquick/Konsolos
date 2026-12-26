@@ -38,6 +38,8 @@ class Assistant : public QObject
     Q_PROPERTY(State state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString blockReason READ blockReason NOTIFY stateChanged)
     Q_PROPERTY(bool installed READ installed NOTIFY installedChanged)
+    // "" for the local model, "claude" or "server"; kept in the file "backend".
+    Q_PROPERTY(QString backend READ backend WRITE setBackend NOTIFY installedChanged)
     Q_PROPERTY(QString explanation READ explanation NOTIFY answerChanged)
     Q_PROPERTY(QString command READ command NOTIFY answerChanged)
     Q_PROPERTY(QString answerAction READ answerAction NOTIFY answerChanged)
@@ -78,6 +80,8 @@ public:
     State state() const { return m_state; }
     QString blockReason() const { return m_blockReason; }
     bool installed() const { return m_installed; }
+    QString backend() const { return m_backend; }
+    void setBackend(const QString &backend);
     QString explanation() const { return m_answer.explanation; }
     QString command() const { return m_answer.command; }
     QString basis() const { return m_answer.basis; }
@@ -126,6 +130,8 @@ signals:
     void stateChanged();
     void installedChanged();
     void answerChanged();
+    // What a large model wants the shell to do, from the list that it was given.
+    void actionsRequested(const QStringList &actions);
     void lastErrorChanged();
     void historyChanged();
     void inputsChanged();
@@ -156,6 +162,7 @@ private:
 
     State m_state = Unavailable;
     QString m_blockReason;
+    QString m_backend;
     bool m_installed = false;
     bool m_installedOverride = false;
     bool m_hasOverride = false;
