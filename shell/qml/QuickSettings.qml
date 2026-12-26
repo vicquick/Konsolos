@@ -20,6 +20,9 @@ FocusScope {
     signal powerOffRequested()
     signal rebootRequested()
     signal sleepRequested()
+    signal awakeRequested()
+    // Stays awake: no screen saver, dark screen or sleep until it is switched off again.
+    property bool awake: false
     signal settingsRequested()
 
     property VolumeControl volume
@@ -33,7 +36,7 @@ FocusScope {
         ["media"],
         ["volume"],
         ["brightness"],
-        ["lock", "screen", "sleep", "logout", "reboot", "power"]
+        ["awake", "lock", "screen", "sleep", "logout", "reboot", "power"]
     ].map(row => row.filter(id => root.usable(id))).filter(row => row.length > 0)
 
     readonly property bool songShown: MediaStatus.hasSong
@@ -102,6 +105,7 @@ FocusScope {
         case "volume": root.volume.toggleMute(); break
         case "lock": root.lockRequested(); break
         case "screen": root.screenOffRequested(); break
+        case "awake": root.awakeRequested(); break
         case "sleep": root.sleepRequested(); break
         case "logout": root.logoutRequested(); break
         case "reboot": root.rebootRequested(); break
@@ -410,6 +414,8 @@ FocusScope {
                 spacing: 8
                 Repeater {
                     model: [
+                        //: Keep the device awake (caffeine)
+                        { name: "awake", icon: "sun", label: qsTr("Uyanık") },
                         //: Lock the screen
                         { name: "lock", icon: "lock", label: qsTr("Kilitle") },
                         { name: "screen", icon: "eye", label: qsTr("Ekranı kapat") },
@@ -425,17 +431,18 @@ FocusScope {
                         required property var modelData
                         readonly property bool here: root.current === modelData.name
                         readonly property bool power: modelData.name === "power"
-                        width: (actions.width - 5 * actions.spacing) / 6
+                        readonly property bool on: modelData.name === "awake" && root.awake
+                        width: (actions.width - 6 * actions.spacing) / 7
                         height: 60
                         radius: 10
-                        color: button.power ? Theme.dangerTint : button.here ? Theme.accentTint : Theme.panel
+                        color: button.power ? Theme.dangerTint : button.on ? Theme.accent : button.here ? Theme.accentTint : Theme.panel
                         border.width: 2
                         border.color: button.here ? (button.power ? Theme.danger : Theme.accent) : Theme.border
                         KIcon {
                             anchors { top: parent.top; topMargin: 10; horizontalCenter: parent.horizontalCenter }
                             name: button.modelData.icon
                             size: 18
-                            color: button.power ? Theme.danger : button.here ? Theme.accent : Theme.textSoft
+                            color: button.power ? Theme.danger : button.on ? Theme.bg : button.here ? Theme.accent : Theme.textSoft
                         }
                         Text {
                             anchors { bottom: parent.bottom; bottomMargin: 9; horizontalCenter: parent.horizontalCenter }
@@ -443,7 +450,7 @@ FocusScope {
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             text: button.modelData.label
-                            color: button.power ? Theme.danger : Theme.text
+                            color: button.power ? Theme.danger : button.on ? Theme.bg : Theme.text
                             font { family: Theme.mono; pixelSize: 11; bold: true }
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.activate(button.modelData.name) }

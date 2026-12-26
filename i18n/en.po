@@ -9326,3 +9326,7 @@ msgstr "Then go to sleep"
 msgctxt "ScreenPage|"
 msgid "ekran kapandıktan sonra; güç düğmesi uyandırır"
 msgstr "after the screen went off; the power button wakes it"
+
+msgctxt "QuickSettings|"
+msgid "Uyanık"
+msgstr "Awake"

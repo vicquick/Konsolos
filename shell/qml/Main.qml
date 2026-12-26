@@ -29,6 +29,7 @@ WaylandCompositor {
     // Turning the screen off: the wish (screenOff), the DPMS state and the timing between them.
     property bool screenOff: false
     property bool displayAsleep: false
+    property bool keepAwake: false       // chosen in the quick settings, until the end of the session
     property bool waitingDpmsOff: false
     property int offSwapCount: 0
     property int offRetries: 0
@@ -754,7 +755,7 @@ WaylandCompositor {
         idleTimer.stop()
         // A video and a program that fills the screen are watched without touching anything, and
         // while music plays the screen says what it is. A locked device has been put away.
-        if (comp.screenOff || comp.appKindName === "console" || MediaStatus.videoPlaying
+        if (comp.screenOff || comp.keepAwake || comp.appKindName === "console" || MediaStatus.videoPlaying
                 || (MediaStatus.musicPlaying && !comp.locked)
                 || (!comp.homeVisible && comp.currentFullscreen))
             return
@@ -862,7 +863,7 @@ WaylandCompositor {
     Timer {
         interval: Math.max(1, DisplaySettings.sleepMinutes) * 60000
         repeat: true
-        running: DisplaySettings.sleepMinutes > 0 && comp.displayAsleep && !MediaStatus.musicPlaying
+        running: DisplaySettings.sleepMinutes > 0 && comp.displayAsleep && !comp.keepAwake && !MediaStatus.musicPlaying
         onTriggered: launcher.sleepIfIdle()
     }
     Connections {
@@ -1194,6 +1195,8 @@ WaylandCompositor {
                     onMediaRequested: { quick.open = false; comp.openById("media") }
                     onPowerOffRequested: launcher.powerOff()
                     onRebootRequested: launcher.reboot()
+                    awake: comp.keepAwake
+                    onAwakeRequested: { comp.keepAwake = !comp.keepAwake; comp.restartIdle() }
                     onSleepRequested: { quick.open = false; launcher.sleepNow() }
                     onSettingsRequested: { quick.open = false; comp.openById("settings") }
                 }
